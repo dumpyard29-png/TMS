@@ -7,9 +7,6 @@ function [local_error, phase_diff] = BTP_train_error_func(data_training, proj_di
 % Version: 3.2.0
 
 %% Parameters
-
-num_chans           = 21; % NUMBER OF CHANNELS change this number to match EEG recording montage
-
 targetFreq = param.targetFreq;
 fs = param.fs;
 elec_interest = param.elec_interest;
@@ -37,7 +34,7 @@ persistent EEG_phase
 if isempty(EEG_phase)
     %% Referece data
     if length(elec_interest) == 1
-        data_ref = data_training(elec_interest, :)-data_training(num_chans, :);
+        data_ref = data_training(elec_interest, :)-data_training(64, :);
     else
         ref = mean(data_training(elec_interest(2:end), :));
         data_ref = data_training(elec_interest(1), :)-ref;
@@ -59,7 +56,7 @@ cell_ind = find(cellfun(@(c) size(c, 2)==win_length, chunk_clean_pre)); % Find i
 if isempty(cell_ind)
     % Calculate the variables
     if length(elec_interest) == 1
-        data_ref = data_training(elec_interest, :)-data_training(num_chans, :);
+        data_ref = data_training(elec_interest, :)-data_training(64, :);
     else
         ref = mean(data_training(elec_interest(2:end), :));
         data_ref = data_training(elec_interest(1), :)-ref;

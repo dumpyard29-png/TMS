@@ -22,7 +22,7 @@ lib = lsl_loadlib();
 disp('Resolving an EEG stream...');
 result_eeg = {};
 while isempty(result_eeg)
-    result_eeg = lsl_resolve_byprop(lib,'name','NeuroneStream');
+    result_eeg = lsl_resolve_byprop(lib,'type','EEG');
 end
 
 % create a new inlet

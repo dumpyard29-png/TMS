@@ -12,7 +12,6 @@ function [allVec, allTs, allEvent_marker, allTs_marker, allTs_trigger, ind_TrigI
 % Version: 3.2.0
 num_chans           = 21; % NUMBER OF CHANNELS change this number to match EEG recording montage
 
-
 %% Parameters
 targetPhase = param.targetPhase;
 fnative = param.fnative;
@@ -38,10 +37,10 @@ pulses_count = 1; % start the pulse count
 % Randomize inter trigger intervals
 ind_TrigInt = round(trigInt(1) + (trigInt(2)-trigInt(1)) .* rand(1, how_many_pulses), 1);
 
-% Randomize phase targets, if needed
-phase_list = {'trough' 'zero+' 'peak' 'zero-'};
+% Create three blocks of 
 if strcmpi(targetPhase, 'random')
-    rand_idx = randi(length(phase_list), [1,how_many_pulses]);
+    phase_list = {'trough' 'peak', 'power', 'open'};
+    rand_idx = balanced_random_vector(how_many_pulses, phase_list, 3);
     ind_targetPhase = phase_list(rand_idx);
     ind_proj_dist = proj_dist(rand_idx);
     ind_edge = edge(rand_idx);
@@ -49,7 +48,7 @@ if strcmpi(targetPhase, 'random')
     ind_win_length = win_length(rand_idx);
     ind_pad_length = pad_length(rand_idx);
 else
-    ind_targetPhase = repelem(targetPhase, how_many_pulses);
+    ind_targetPhase = repelem({targetPhase}, how_many_pulses);
     ind_proj_dist = repelem(proj_dist, how_many_pulses);
     ind_edge = repelem(edge, how_many_pulses);
     ind_flip = repelem(flip, how_many_pulses);
@@ -61,14 +60,12 @@ end
 downsample = floor(fnative/fs);
 allVec = nan(num_chans, round((how_many_pulses*max(trigInt) + wait_after)*fs));
 allTs = nan(1, round((how_many_pulses*max(trigInt) + wait_after)*fs));
-% ft_defaults;
 
 %% Initialize Port
 s = serial(com_port); % MAC serial port
 fclose(s);
 fopen(s); 
 fprintf('Serial Port OPEN\n');
-
 
 %% Close prieviously opened inlet streams in case it was not closed properly
 try
@@ -85,12 +82,12 @@ lib = lsl_loadlib();
 disp('Resolving an EEG stream...');
 result_eeg = {};
 while isempty(result_eeg)
-    result_eeg = lsl_resolve_byprop(lib,'name','NeuroneStream');
+    result_eeg = lsl_resolve_byprop(lib,'type','EEG');
 end
 
 result_marker = {};
 while isempty(result_marker)
-    result_marker = lsl_resolve_byprop(lib,'name','NeuroneStream_triggers');
+    result_marker = lsl_resolve_byprop(lib,'type','Markers');
 end
 
 % Create a new inlet
@@ -134,7 +131,16 @@ while pulses_count <= how_many_pulses
             chunk_tmp = BTP_fast_bandfilt_mat(chunk_tmp, fs, targetFreq);
             chunk_filt = chunk_tmp(ind_pad_length(pulses_count)+1:end - ind_pad_length(pulses_count));
 
-            locs_peak = BTP_peaks_mat(ind_flip(pulses_count) * chunk_filt(1:end-ind_edge(pulses_count)));
+            if strcmpi(ind_targetPhase{pulses_count}, 'open')
+                power_cutoff = 0; % Remove z-value thresholding, so whole power spectrum will be targeted
+                locs_peak = randi([1, ind_win_length(pulses_count)], 1); % Instead of selecting the proper phase angle, select a random time point in the current window
+            elseif strcmpi(ind_targetPhase{pulses_count}, 'power')
+                power_cutoff = 1.5;
+                locs_peak = randi([1, ind_win_length(pulses_count)], 1); % Instead of selecting the proper phase angle, select a random time point in the current window
+            else
+                power_cutoff = 1.5;
+                locs_peak = BTP_peaks_mat(ind_flip(pulses_count) * chunk_filt(1:end-ind_edge(pulses_count)));
+            end
 
             if length(locs_peak) < 1
                 continue
@@ -154,6 +160,7 @@ while pulses_count <= how_many_pulses
                 allTs_trigger = [allTs_trigger ts];
                 disp(['Stim # ' num2str(pulses_count)]);
                 pulses_count = pulses_count + 1;
+
             end
         end
     else
@@ -183,5 +190,6 @@ inlet_marker.close_stream();
 disp('Finished receiving');
 fclose(s);
 disp('Closed Port');
+
 
 end
